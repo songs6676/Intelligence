@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>躲猫猫 · Hide & Seek</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="./style.css">
+<script type="importmap">{"imports":{"three":"/three.module.min.js"}}</script>
+</head>
+<body>
+<header>
+  <div class="brand"><span class="pair"><i></i><i></i></span>躲猫猫</div>
+  <nav id="modes" aria-label="选择参与方式">
+    <button data-mode="watch" class="on"><svg><use href="#eye"/></svg>观战</button>
+    <button data-mode="hide"><i class="face blue"></i>躲藏者</button>
+    <button data-mode="seek"><i class="face red"></i>寻找者</button>
+    <button data-mode="dual"><svg><use href="#two"/></svg>双人</button>
+  </nav>
+  <div class="toolbar">
+    <button id="history"><svg><use href="#triangle"/></svg>回放</button>
+    <button id="reset" title="同一布局重新开始 (R)"><svg><use href="#redo"/></svg>重开</button>
+    <button id="shuffle"><svg><use href="#shuffleIcon"/></svg>换地图</button>
+    <button id="settings"><svg viewBox="0 0 24 24"><path d="M3 7h4m5 0h9M3 17h9m5 0h4"/><circle cx="9.5" cy="7" r="2.5"/><circle cx="14.5" cy="17" r="2.5"/></svg>设置</button>
+  </div>
+</header>
+<main>
+  <section id="stage" aria-label="三维房间">
+    <canvas id="arena"></canvas>
+    <div id="hud">
+      <strong id="hudTime"></strong>
+      <button id="hudPov" hidden></button>
+      <button id="hudSkip">快进 »</button>
+      <button id="hudPause" aria-label="暂停对局"><svg><use href="#pause"/></svg></button>
+    </div>
+    <div id="fpsCount" hidden></div>
+    <div class="caption"><span id="room">房间 001</span><span id="pov">全场观战</span></div>
+    <div id="labels">
+      <div class="pane" id="left"><span></span><i></i><b></b></div>
+      <div class="pane" id="right"><span></span><i></i><b></b></div>
+      <canvas id="map" width="288" height="288" hidden></canvas>
+    </div>
+    <div id="notice" role="status">正在连接物理环境…</div>
+    <div class="viewBar">
+      <button id="cones" class="on" title="显示或隐藏视野范围"><svg><use href="#fan"/></svg>视野</button>
+      <span></span><button id="camera" title="恢复初始相机"><svg><use href="#center"/></svg>回正</button>
+    </div>
+    <div class="cameraHint">拖动旋转　滚轮缩放</div>
+    <div id="tape" hidden>
+      <div class="row">
+        <select id="filter" aria-label="回放类型"><option value="eval">同图评测</option><option value="fixed">固定对手</option><option value="switch">切换视野</option><option value="branch">中途重试</option><option value="train">训练实录</option><option value="manual">我的对局</option></select>
+        <select id="recordings" aria-label="回放记录"></select>
+        <button id="compare">并排对比</button>
+        <button id="challenge">加载权重</button>
+        <button id="exit">返回对局</button>
+      </div>
+      <div class="row">
+        <span id="cursor"></span>
+        <input id="scrub" type="range" min="0" value="0" aria-label="回放进度">
+        <select id="speed" aria-label="回放速度"><option value=".25">0.25×</option><option value=".5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option><option value="4">4×</option></select>
+      </div>
+    </div>
+  </section>
+  <aside>
+    <section class="round">
+      <div class="phase"><div><div id="status">准备阶段</div><div id="hint">蓝方可以先搬动道具</div></div><strong id="time">00:10</strong></div>
+      <div class="rail"><div id="progress"></div></div>
+      <div class="score">
+        <div><span><i class="face blue"></i> 躲藏成功</span><b id="hidden">0.0<small> s</small></b></div>
+        <div><span><i class="face red"></i> 发现目标</span><b id="exposed">0.0<small> s</small></b></div>
+      </div>
+      <div class="rule" id="chaseRule">追逐 20 秒，累计时间更长的一队获胜。</div>
+    </section>
+    <section class="matchField" id="mapSource"><label for="mapKind">对局类型</label><select id="mapKind" title="切换后重新开局。随机人数时双方各有 1 或 2 人。"><option value="mixed">随机房间 · 随机人数</option><option value="rooms">随机房间 · 1 对 1</option><option value="quadrant">经典隔间 · 1 对 1</option></select></section>
+    <section class="matchField" id="source"><label for="opponent">对局策略</label><select id="opponent"><option value="">脚本陪练</option></select></section>
+    <section id="training" hidden>
+      <div class="row"><h2>训练进度</h2><b id="steps"></b></div>
+      <input type="range" min="0" max="4" value="0" id="milestone" aria-label="选择训练步数">
+      <div class="row muted"><span id="firstStep"></span><span id="lastStep"></span></div>
+      <div id="metrics"></div>
+    </section>
+    <section class="vision">
+      <h2>躲藏者视野</h2>
+      <div class="choice" id="vision"><button class="on" data-god="0">局部视野</button><button data-god="1">上帝视角</button></div>
+      <p id="visionHint">只能看到前方 135° 内无遮挡的角色和道具。</p>
+    </section>
+    <section class="keys">
+      <div class="row"><h2>操作</h2><span class="muted" id="bot"></span></div>
+      <button id="cameraSwitch" hidden></button>
+      <div id="controls"></div>
+    </section>
+    <div class="start">
+      <button id="save" hidden>保存当前回放</button>
+      <button id="skip" hidden>快进准备阶段 <span>»</span></button>
+      <button id="play" disabled><svg><use id="playIcon" href="#triangle"/></svg><span id="playText">开始对局</span><kbd>空格</kbd></button>
+    </div>
+  </aside>
+</main>
+<dialog id="prefs" aria-labelledby="settingsTitle">
+  <div class="row"><h2 id="settingsTitle">游戏设置</h2><button id="fullscreen">进入全屏</button></div>
+  <div class="settingsGrid">
+    <div>
+      <div id="bindings"></div>
+      <div id="keyTip" role="status"></div>
+    </div>
+    <div class="options">
+      <label for="sensitivity">鼠标灵敏度 <output id="sensitivityValue"></output></label>
+      <input type="range" id="sensitivity" min="25" max="250" step="5">
+      <label for="fov">垂直视角 <output id="fovValue"></output></label>
+      <input type="range" id="fov" min="54" max="105">
+      <label for="quality">画质</label>
+      <select id="quality"><option value="fast">流畅 · 关闭投影</option><option value="normal">均衡</option><option value="high">精细</option></select>
+      <label for="meter">显示帧率<input type="checkbox" id="meter"></label>
+      <div id="shortcuts"></div>
+      <p id="cleanTip"></p>
+    </div>
+  </div>
+  <div class="row footer"><button id="defaults">恢复默认</button><div><button id="cancel">取消</button><button id="apply">保存设置</button></div></div>
+</dialog>
+<svg width="0" height="0" aria-hidden="true" style="position:absolute"><defs>
+<symbol id="eye" viewBox="0 0 24 24"><path d="M2 12s3.7-7 10-7 10 7 10 7-3.7 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></symbol>
+<symbol id="two" viewBox="0 0 24 24"><circle cx="8" cy="8" r="3.25"/><path d="M2 20v-1a6 6 0 0 1 12 0v1m1-15a3.2 3.2 0 0 1 0 6m2 3a5 5 0 0 1 5 5v1"/></symbol>
+<symbol id="redo" viewBox="0 0 24 24"><path d="M4 4v6h6M4 10a8.5 8.5 0 1 1 1 7"/></symbol>
+<symbol id="shuffleIcon" viewBox="0 0 24 24"><path d="M3 6h3c4 0 7 12 11 12h4m-3-3 3 3-3 3M3 18h3c4 0 7-12 11-12h4m-3-3 3 3-3 3"/></symbol>
+<symbol id="fan" viewBox="0 0 24 24"><path d="m12 21 10-12A14 14 0 0 0 2 9zM8 14a6 6 0 0 1 8 0"/></symbol>
+<symbol id="center" viewBox="0 0 24 24"><path d="M3 8V3h5m8 0h5v5m0 8v5h-5m-8 0H3v-5"/><circle cx="12" cy="12" r="3"/></symbol>
+<symbol id="triangle" viewBox="0 0 24 24"><path d="m6 4 14 8-14 8z" fill="currentColor"/></symbol>
+<symbol id="pause" viewBox="0 0 24 24"><path d="M8 5v14M16 5v14" stroke-width="4"/></symbol>
+</defs></svg>
+<script type="module" src="./game.js"></script>
+</body></html>

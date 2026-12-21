@@ -1,0 +1,12 @@
+.venv/
+__pycache__/
+*.py[cod]
+node_modules/
+.source/
+hide_seek/history/
+hide_seek/runs/*
+!hide_seek/runs/warpRooms17balanceLong15/
+!hide_seek/runs/warpRooms43balanceLong15/
+*.pt
+*.part
+.env
